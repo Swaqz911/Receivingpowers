@@ -26,13 +26,12 @@ jobs:
           gradle-version: '4.10.3'
 
       - name: Build mod
-        working-directory: receiving-powers-mod-1.12.2
         run: gradle build --no-daemon
 
       - name: Upload mod JAR
         uses: actions/upload-artifact@v4
         with:
           name: Receiving-Powers-Mod-1.12.2
-          path: receiving-powers-mod-1.12.2/build/libs/*.jar
+          path: build/libs/*.jar
           if-no-files-found: error
           retention-days: 14

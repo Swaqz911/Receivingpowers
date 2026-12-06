@@ -1,83 +1,54 @@
-name: Build Receiving Powers Mod
+
+name: Build Receiving Powers
 
 on:
   workflow_dispatch:
-
-permissions:
-  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Java 8
+      - name: Set up Java 8
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '8'
 
-      - name: Gradle 4.10.3
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '4.10.3'
 
-      - name: Extract and build mod
-        shell: bash
+      - name: Extract project
+        id: locate
         run: |
-          set -euo pipefail
+          mkdir -p source
+          unzip -q receivingpowers.zip -d source
 
-          PROJECT="$GITHUB_WORKSPACE"
+          PROJECT_DIR="$(find source -type f -name settings.gradle -print -quit | xargs -r dirname)"
 
-          BUILD_FILE=$(find "$PROJECT" -type f -name build.gradle \
-            -not -path '*/.git/*' -print -quit || true)
-
-          if [ -z "$BUILD_FILE" ]; then
-            ZIP_FILE=$(find "$GITHUB_WORKSPACE" -type f -iname '*.zip' \
-              -not -path '*/.git/*' -print -quit || true)
-
-            if [ -z "$ZIP_FILE" ]; then
-              echo "HATA: Depoda proje dosyasi veya kaynak ZIP bulunamadi."
-              echo "Minecraft modunun kaynak ZIP dosyasini GitHub deposuna eklemelisin."
-              exit 1
-            fi
-
-            mkdir -p "$RUNNER_TEMP/mod-source"
-            unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/mod-source"
-            PROJECT="$RUNNER_TEMP/mod-source"
-
-            BUILD_FILE=$(find "$PROJECT" -type f -name build.gradle \
-              -print -quit || true)
+          if [ -z "$PROJECT_DIR" ]; then
+            PROJECT_DIR="$(find source -type f -name build.gradle -print -quit | xargs -r dirname)"
           fi
 
-          if [ -z "$BUILD_FILE" ]; then
-            echo "HATA: ZIP icinde build.gradle bulunamadi."
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Gradle project not found"
             exit 1
           fi
 
-          cd "$(dirname "$BUILD_FILE")"
-          gradle clean build --no-daemon
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
-          JAR=$(find build/libs -maxdepth 1 -type f -name '*.jar' \
-            ! -iname '*sources*' ! -iname '*javadoc*' -print -quit)
+      - name: Build mod
+        run: gradle -p "${{ steps.locate.outputs.project_dir }}" clean build --no-daemon
 
-          if [ -z "$JAR" ]; then
-            echo "HATA: Mod JAR dosyasi uretilmedi."
-            exit 1
-          fi
-
-          jar tf "$JAR" | grep -q '\.class$'
-
-          mkdir -p "$GITHUB_WORKSPACE/dist"
-          cp "$JAR" "$GITHUB_WORKSPACE/dist/Receiving-Powers-Mod-1.12.2.jar"
-
-      - name: Upload Minecraft Mod JAR
+      - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: Receiving-Powers-Mod-1.12.2
-          path: dist/Receiving-Powers-Mod-1.12.2.jar
+          path: ${{ steps.locate.outputs.project_dir }}/build/libs/*.jar
           if-no-files-found: error
           retention-days: 14
